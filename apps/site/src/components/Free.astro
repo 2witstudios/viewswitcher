@@ -1,6 +1,7 @@
 ---
 // Free on the Mac: price and download in one place (#download, which the header and other pages link to).
 import Cta from "./Cta.astro";
+import IpadStore from "./IpadStore.astro";
 import { site } from "../site.config";
 import { IPAD_PRICE } from "../lib/cta";
 ---
@@ -8,8 +9,10 @@ import { IPAD_PRICE } from "../lib/cta";
   <div class="wrap row">
     <div class="copy">
       <h2 id="download-title">Free on the Mac</h2>
-      <p class="lede">No subscription, no watermark, and the templates are free. You need a Mac with macOS 14 or later, OBS (free) and a camera. <a href="/ipad">The iPhone and iPad app</a> is {IPAD_PRICE} once, one purchase for both, if you want one.</p>
+      <p class="lede">No subscription, no watermark, and the templates are free. You need a Mac with macOS 14 or later, OBS (free) and a camera.</p>
       <p class="quiet">Version {site.mac.version} · Apple silicon and Intel · <a href="/download">Install steps and what's new</a></p>
+      <p>Run your stream from an <a href="/ipad">iPhone or iPad with ViewSwitcher Remote</a>. One {IPAD_PRICE} purchase covers both.</p>
+      <div><IpadStore /></div>
     </div>
     <Cta />
   </div>
