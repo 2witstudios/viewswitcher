@@ -19,7 +19,7 @@ Each is a constant at the top of `src/site.config.ts`, and a build can override 
 | constant | now | override | what it changes |
 |---|---|---|---|
 | `MAC_APP_RELEASED` | `true` | `SITE_MAC_APP=1` or `0` | the call to action (`<Cta />`: the hero, the download section and the other pages). `true`: **Download for Mac** → `releases/latest/download/ViewSwitcher.dmg`; `false`: **Follow the Mac app** → the GitHub releases page (`src/lib/cta.ts`) |
-| `IPAD_APP_URL` | `null` | `SITE_IPAD_APP_URL` | an `https://apps.apple.com/` link turns "Coming to the App Store" into the store badge |
+| `IPAD_APP_URL` | ViewSwitcher Remote on the App Store | `SITE_IPAD_APP_URL` | the store badge links to the same listing for iPhone and iPad |
 | `TEMPLATE_DOWNLOADS_URL` | `"/templates"` | `SITE_TEMPLATE_DOWNLOADS_URL` | the show cards' "Download these templates" link (null: "Download coming soon") |
 | `PACK_INSTALL_VERSION` | `"1.1.0"` | `SITE_PACK_INSTALL_VERSION` | the template pages' "Needs ViewSwitcher 1.1.0 or later" (null: installing packs "comes in the next update") |
 | `AI_CONNECT_RELEASED` | `true` | `SITE_AI_CONNECT_RELEASED=1` or `0` | How it works step 2, the FAQ and `/download` describe Edit with AI |

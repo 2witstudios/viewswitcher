@@ -18,15 +18,15 @@ import editor from "../assets/app/editor.webp";
 const store = site.ipadApp.state === "store";
 ---
 <Base
-  title="ViewSwitcher for iPhone and iPad: switch OBS scenes from your phone"
+  title="ViewSwitcher Remote for iPhone and iPad · Switch OBS scenes"
   description={`Switch OBS scenes from your iPhone or the iPad beside you. One app for both connects to your Mac over Wi-Fi or a cable, turns a phone sideways into a deck of views, and has a demo. ${IPAD_PRICE} once.`}
   path="/ipad"
   schema={[breadcrumbs(site.url, [{ name: "iPhone and iPad", path: "/ipad" }])]}>
   <Header />
   <main id="main" class="wrap prose guide">
-    <p class="eyebrow">ViewSwitcher for iPhone and iPad · {IPAD_PRICE} once</p>
+    <p class="eyebrow">ViewSwitcher Remote · {IPAD_PRICE} once</p>
     <h1>Run the show from your iPhone or iPad</h1>
-    <p class="lede">ViewSwitcher for iPhone and iPad is the remote for ViewSwitcher on your Mac. Every view is a big cover you can tap without looking twice, and the one on air is marked in red. Tap another and OBS switches. One purchase covers both.</p>
+    <p class="lede">ViewSwitcher Remote connects your iPhone or iPad to ViewSwitcher on your Mac. Every view is a big cover you can tap without looking twice, and the one on air is marked in red. Tap another and OBS switches. One purchase covers both.</p>
     <IpadStore />
     <Shot src={demo} alt="ViewSwitcher for iPad in landscape, running its demo: Saltwater Kitchen's Guest cook view on air with two cooks side by side, and six views to tap on the right, the one on air outlined in red." caption="The app's demo on an iPad: a sample cooking show you can switch with no Mac nearby." />
 
@@ -61,7 +61,7 @@ const store = site.ipadApp.state === "store";
     <p>Open the app with no Mac connected and it starts a demo by itself: <strong>Saltwater Kitchen</strong>, a sample cooking show. Tap any view and the program cuts to it, the cooks move into their new places, and the red on-air outline moves with your tap. Nothing in the demo is streamed or sent anywhere, and it works offline. <strong>Connect your Mac</strong> at the top goes back to connecting.</p>
 
     <h2 id="price">Price and availability</h2>
-    <p>ViewSwitcher for iPhone and iPad is {IPAD_PRICE}, once, and one purchase covers both: no subscription, no account, no ads, and it collects no data. To install it on another iPhone or iPad, download it again with the same Apple Account at no charge. It needs iOS or iPadOS 17 or later, and a Mac running ViewSwitcher (free) and OBS for anything beyond the demo.</p>
+    <p>ViewSwitcher Remote is {IPAD_PRICE} once for both iPhone and iPad. There are no subscriptions, accounts or ads. The app collects no data. To install it on another iPhone or iPad, download it again with the same Apple Account at no charge. It needs iOS or iPadOS 17 or later, and a Mac running ViewSwitcher (free) and OBS for anything beyond the demo.</p>
     <p>{store ? "It's on the App Store now." : "It's coming to the App Store. The Mac app is free and works on its own in the meantime: switch from the app or a browser on the Mac, or pair your phone's browser by scanning the Mac's QR code with its camera."}</p>
     <IpadStore />
     <Cta />

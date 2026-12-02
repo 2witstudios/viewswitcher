@@ -6,10 +6,8 @@ import { softwareApp } from "./lib/seo";
 // A build can override it with SITE_MAC_APP=1 or 0 (e.g. on a Vercel preview) to show the other state.
 const MAC_APP_RELEASED = true;
 
-// THE iPHONE AND iPAD SWITCH: paste the App Store link (https://apps.apple.com/...) once the app is live.
-// Before: "Coming to the App Store". After: the "Download on the App Store" badge links there.
-// A build can override it with SITE_IPAD_APP_URL.
-const IPAD_APP_URL: string | null = null;
+// ViewSwitcher Remote is a single App Store listing for iPhone and iPad.
+const IPAD_APP_URL = "https://apps.apple.com/us/app/viewswitcher-remote/id6839275624";
 
 // THE TEMPLATES SWITCH: where the example shows' template packs download free.
 // Set: the show cards say "Download these templates" and link each set's page. Null: "Download coming soon".

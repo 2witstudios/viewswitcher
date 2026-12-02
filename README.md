@@ -63,7 +63,7 @@ In ViewSwitcher, **Edit with AI** connects Claude Desktop, Claude Code or Cursor
 
 ## Free on the Mac
 
-No subscription, no watermark, and the templates are free. You need a Mac with macOS 14 or later (Apple silicon or Intel), [OBS](https://obsproject.com) (free) and a camera. [ViewSwitcher for iPhone and iPad](https://viewswitcher.com/ipad) is $9.99 once (one purchase for both), if you want one: coming to the App Store.
+No subscription, no watermark, and the templates are free. You need a Mac with macOS 14 or later (Apple silicon or Intel), [OBS](https://obsproject.com) (free) and a camera. [ViewSwitcher Remote](https://viewswitcher.com/ipad) is available on the App Store for iPhone and iPad. One $9.99 purchase covers both.
 
 **[Download ViewSwitcher for Mac](https://github.com/2witstudios/viewswitcher/releases/latest/download/ViewSwitcher.dmg)**: open it, drag ViewSwitcher to Applications, and it sets up OBS for you the first time. It's notarized, and it keeps itself up to date. [Install steps and what's new](https://viewswitcher.com/download) · [Support](https://viewswitcher.com/support) · [Privacy](https://viewswitcher.com/privacy)
 
