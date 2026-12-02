@@ -1,13 +1,18 @@
 ---
 import Cta from "./Cta.astro";
 import Program from "./Program.astro";
-import { descriptor } from "../site.config";
+import { descriptor, site } from "../site.config";
 ---
 <section class="hero wrap" aria-labelledby="hero-title">
   <div class="copy">
     <h1 id="hero-title">Look professional when you go live.</h1>
     <p class="lede">{descriptor}</p>
-    <Cta />
+    <div class="downloads">
+      <Cta />
+      {site.ipadApp.state === "store" && (
+        <a class="btn remote" href={site.ipadApp.href}>Get for iPhone and iPad</a>
+      )}
+    </div>
   </div>
   <Program />
 </section>
@@ -16,8 +21,14 @@ import { descriptor } from "../site.config";
   .copy { display: grid; justify-items: center; gap: 1.35rem; text-align: center; }
   h1 { font-size: clamp(2.6rem, 6.4vw, 4.75rem); max-width: 11ch; }
   .lede { font-size: clamp(1.125rem, 1.6vw, 1.25rem); color: var(--ink-2); margin-inline: auto; }
-  .copy :global(.actions) { justify-content: center; margin-top: 0.4rem; width: 100%; }
+  .downloads { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; margin-top: 0.4rem; width: 100%; }
+  .downloads :global(.actions) { justify-content: center; }
+  .remote { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+  .remote:hover { box-shadow: inset 0 0 0 1px var(--ink-3); }
   /* Phones: a wide, easy-to-hit button. */
-  @media (max-width: 40rem) { .copy :global(.btn-primary) { width: min(100%, 22rem); justify-content: center; } }
+  @media (max-width: 40rem) {
+    .downloads :global(.actions) { width: 100%; }
+    .downloads :global(.btn-primary), .remote { width: min(100%, 22rem); justify-content: center; }
+  }
   @media (min-width: 64rem) { h1 { font-size: clamp(3.5rem, 5.2vw, 4.75rem); max-width: 900px; } }
 </style>
