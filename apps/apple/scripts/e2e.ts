@@ -322,18 +322,22 @@ try {
   await sleep(500);
   const s4 = await state();
   const lights = s4.window!.lights;
-  const layout = await evalJs<any>(`
+  const sidebarLayout = () => evalJs<any>(`
     const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
     const css = getComputedStyle(document.documentElement);
     return { shell: document.documentElement.dataset.shell, lights: css.getPropertyValue("--shell-lights").trim(), header: css.getPropertyValue("--shell-header").trim(),
-      brand: r(".brand"), brandText: r(".brand span"), drag: r(".shell-drag"), main: r(".page-head") };`);
+      brand: r(".brand"), mark: r(".brand img"), brandText: r(".brand span"), drag: r(".shell-drag"), main: r(".page-head") };`);
+  const layout = await sidebarLayout();
   console.log(`  lights ${JSON.stringify(lights)}  page ${JSON.stringify(layout)}`);
   const [close, , zoom] = lights;
   const lightsMid = close[1] + close[3] / 2;
-  const brandMid = layout.brandText[1] + layout.brandText[3] / 2;
+  const brandMid = layout.mark[1] + layout.mark[3] / 2;
   check(layout.shell === "mac" && layout.lights !== "0px" && layout.header === "64px", "the page knows it's in the Mac window (data-shell, --shell-*)");
   check(Math.abs(lightsMid - 32) <= 1 && Math.abs(brandMid - lightsMid) <= 2, `the traffic lights line up with the header row (lights at ${lightsMid}, brand at ${brandMid})`);
-  check(layout.brandText[0] >= zoom[0] + zoom[2] + 6, "the brand clears the traffic lights");
+  const markFits = ({ mark, brand, brandText }: { mark: number[]; brand: number[]; brandText: number[] }, zoom: number[]) =>
+    mark[0] >= zoom[0] + zoom[2] + 6 && mark[2] === 22 && mark[0] + mark[2] <= brand[0] + brand[2] &&
+    brandText[2] === 1 && brandText[3] === 1;
+  check(markFits(layout, zoom), "the windowed header fits the mark beside the traffic lights and hides the wordmark");
   check(layout.drag && layout.drag[3] === 28 && layout.main[1] >= 28, "a 28 px drag band at the top, with no controls under it");
   // A click in the title bar's band still reaches the page (the band is the page's, not AppKit's).
   await evalJs(`const b = document.createElement("button"); b.id = "e2e-top"; b.textContent = "x"; b.style.cssText = "position:fixed;top:40px;left:600px;z-index:99;width:40px;height:20px"; b.onclick = () => (window.__clicked = true); document.body.append(b); return true;`);
@@ -347,6 +351,13 @@ try {
   await cmd("resize", { w: 1280, h: 800 }); // the zoom above
   await sleep(600);
   await shoot("mac-windowed");
+  await cmd("resize", { w: 760, h: 520 });
+  check(await until(async () => {
+    const min = (await state()).window!;
+    return min.frame[0] === 760 && markFits(await sidebarLayout(), min.lights[2]);
+  }, 2000), "the mark also fits beside the traffic lights at the 760 px minimum window width");
+  await shoot("mac-windowed-minimum");
+  await cmd("resize", { w: 1280, h: 800 });
   await evalJs(`location.href = "/my-channel/edit?path=" + encodeURIComponent("my-channel/templates/brb.html"); return true`).catch(() => {});
   await sleep(2500);
   const ed = await evalJs<any>(`const e = document.querySelector(".editor-top"); if (!e) return null; const b = e.getBoundingClientRect(); const first = e.querySelector("button, a"); const f = first?.getBoundingClientRect(); return { top: [b.top, b.height], first: f && [f.left, f.top + f.height / 2] };`).catch(() => null);
@@ -361,6 +372,8 @@ try {
   await sleep(1200);
   const fs = await evalJs<any>(`const css = getComputedStyle(document.documentElement); return { full: document.documentElement.classList.contains("shell-fullscreen"), lights: css.getPropertyValue("--shell-lights").trim(), brand: document.querySelector(".brand").getBoundingClientRect().left, drag: getComputedStyle(document.querySelector(".shell-drag")).display };`);
   check(fs.full && fs.lights === "0px" && fs.brand < 40 && fs.drag === "none", `in full screen the inset goes away (${JSON.stringify(fs)})`);
+  const { brand, brandText } = await sidebarLayout();
+  check(brandText[2] > 1 && brandText[0] + brandText[2] <= brand[0] + brand[2], "the full wordmark fits in the full-screen sidebar");
   await shoot("mac-fullscreen");
   await cmd("fullscreen");
   check(await until(async () => !(await state()).window?.fullscreen, 5000), "out of full screen");
