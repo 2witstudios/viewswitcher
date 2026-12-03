@@ -142,7 +142,11 @@ const obs = new OBSClient({
   url: config.obs.url,
   password: config.obs.password,
   log: true,
-  onStatus: (s) => store.update(s.connected ? { obs: s } : { obs: s, obsSetup: null }),
+  onStatus: (s) => {
+    store.update(s.connected ? { obs: s } : { obs: s, obsSetup: null });
+    // A terminal output event can confirm idle without changing the published active flags.
+    recovery?.observe();
+  },
   onIdentified: () => {
     placer.reset();
     recheckSetup();

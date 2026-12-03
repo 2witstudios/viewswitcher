@@ -21,9 +21,9 @@ async function until(check: () => boolean | Promise<boolean>, ms = 3000) {
   throw new Error("Timed out waiting for program state");
 }
 
-async function fixture({ streaming, recording, unknown, wrongUrl, wrongKind, legacy, toggleRace }: {
+async function fixture({ streaming, recording, unknown, wrongUrl, wrongKind, legacy, toggleRace, unknownProbe }: {
   streaming?: boolean; recording?: boolean; unknown?: boolean; wrongUrl?: boolean; wrongKind?: boolean;
-  legacy?: boolean; toggleRace?: "ToggleStream" | "ToggleRecord";
+  legacy?: boolean; toggleRace?: "ToggleStream" | "ToggleRecord"; unknownProbe?: boolean;
 } = {}) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -42,8 +42,10 @@ async function fixture({ streaming, recording, unknown, wrongUrl, wrongKind, leg
   let recordStatusReads = 0;
   fake.request = async <T>(type: string, data?: object): Promise<T> => {
     if (type === "GetRecordStatus") {
+      recordStatusReads++;
       if (unknown) throw new OBSRequestError(type, 205);
-      if (toggleRace && ++recordStatusReads === 2) {
+      if (unknownProbe && recordStatusReads === 2) return {} as T;
+      if (toggleRace && recordStatusReads === 2) {
         // The preflight sampled inactive outputs before the app dispatched its toggle.
         idleReadsStarted.resolve();
         await releaseIdleReads.promise;
@@ -86,7 +88,9 @@ async function fixture({ streaming, recording, unknown, wrongUrl, wrongKind, leg
     fetch(`${origin}${path}`, { method: "POST", headers: { origin, "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   return {
     state, post, cleanup,
+    event: obs.event,
     managed, idleReadsStarted, releaseIdleReads,
+    recordStatusReads: () => recordStatusReads,
     presses: () => fake.requests.filter((r) => r.type === "PressInputPropertiesButton").map((r) => r.data),
     changes: () => fake.requests.filter((r) => r.type === "SetInputSettings").map((r) => r.data),
     connect: async ({ userAgent = "Mozilla/5.0 OBS/32.1.0", useMarker = true } = {}) => {
@@ -110,6 +114,7 @@ async function fixture({ streaming, recording, unknown, wrongUrl, wrongKind, leg
 const rendered = (ws: WebSocket, path: string, selection: string) =>
   ws.send(JSON.stringify({ t: "program:rendered", path, selection }));
 const refreshButton = { inputName: programSource, propertyName: "refreshnocache" };
+const stopped = { outputActive: false, outputState: "OBS_WEBSOCKET_OUTPUT_STOPPED" };
 
 test.concurrent("a persisted startup selection gets one refresh, and only the replacement OBS page can acknowledge it", async () => {
   const f = await fixture();
@@ -205,6 +210,38 @@ test.concurrent("losing a previously confirmed page starts a fresh recovery epis
   }
 }, 40_000);
 
+test.concurrent("a page that went stale while streaming recovers once after OBS reports stopped", async () => {
+  const f = await fixture({ streaming: true });
+  try {
+    await until(async () => (await f.state()).program?.status === "stale", 30_000);
+    expect(f.presses()).toEqual([]);
+    expect((await f.post("/api/obs/stream")).ok).toBe(true); // fake OBS responds inactive and emits STOPPED
+    await until(() => f.presses().length === 1);
+    await until(async () => (await f.state()).program?.status === "stale", 30_000);
+    f.event("StreamStateChanged", stopped);
+    await Bun.sleep(150);
+    expect(f.presses()).toEqual([refreshButton]);
+  } finally {
+    await f.cleanup();
+  }
+}, 65_000);
+
+test.concurrent("an unknown idle probe waits for new OBS evidence without retrying unchanged snapshots", async () => {
+  const f = await fixture({ unknownProbe: true });
+  try {
+    await until(() => f.recordStatusReads() >= 2, 30_000);
+    await f.select(a); // same view, new label, so the state is published again
+    await Bun.sleep(150);
+    expect(f.presses()).toEqual([]);
+    expect(f.recordStatusReads()).toBe(2);
+    f.event("RecordStateChanged", stopped);
+    await until(() => f.presses().length === 1);
+    expect(f.recordStatusReads()).toBe(3);
+  } finally {
+    await f.cleanup();
+  }
+}, 40_000);
+
 for (const streaming of [false, true]) {
   test.concurrent(`a working legacy URL upgrades once ${streaming ? "after manual confirmation while streaming" : "automatically while idle"}`, async () => {
     const f = await fixture({ legacy: true, streaming });
@@ -231,7 +268,7 @@ for (const streaming of [false, true]) {
 }
 
 for (const toggleRace of ["ToggleStream", "ToggleRecord"] as const) {
-  test.concurrent(`${toggleRace} dispatched during the idle probes cancels automatic recovery before its OBS event`, async () => {
+  test.concurrent(`${toggleRace} during the idle probes defers automatic recovery until OBS confirms stopped`, async () => {
     const f = await fixture({ toggleRace });
     try {
       await Promise.race([f.idleReadsStarted.promise, Bun.sleep(30_000).then(() => { throw new Error("No preflight output requests"); })]);
@@ -241,6 +278,14 @@ for (const toggleRace of ["ToggleStream", "ToggleRecord"] as const) {
       await Bun.sleep(150);
       expect(f.presses()).toEqual([]);
       expect((await f.state()).program?.status).toBe("stale");
+      const event = toggleRace === "ToggleStream" ? "StreamStateChanged" : "RecordStateChanged";
+      f.event(event, { outputActive: false, outputState: "OBS_WEBSOCKET_OUTPUT_STARTING" });
+      await Bun.sleep(150);
+      expect(f.recordStatusReads()).toBe(2);
+      expect(f.presses()).toEqual([]);
+      f.event(event, stopped);
+      await until(() => f.presses().length === 1);
+      expect(f.presses()).toEqual([refreshButton]);
     } finally {
       await f.cleanup();
     }

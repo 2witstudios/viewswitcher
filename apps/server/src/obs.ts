@@ -113,7 +113,12 @@ export class OBSClient {
       this.outputRevision++;
       this.unconfirmedToggles.add(output);
     }
-    return this.send(requestType, timeoutMs, (requestId) => ({ op: 6, d: { requestType, requestId, requestData } }));
+    const response = this.send<T>(requestType, timeoutMs, (requestId) => ({ op: 6, d: { requestType, requestId, requestData } }));
+    if (!output) return response;
+    return response.finally(() => {
+      // OBS may have sent STOPPED while this toggle was still in flight.
+      if (this.outputsIdle) this.opts.onStatus?.(this.status);
+    });
   }
 
   /**

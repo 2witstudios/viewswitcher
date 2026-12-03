@@ -19,7 +19,8 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
   let minimumConnection = 1;
   let readyConnection = 0;
   let waiting: ReturnType<typeof setTimeout> | undefined;
-  let consideredAutomatic = false;
+  let refreshSent = false;
+  let probedOutputRevision: number | undefined;
   let refreshing = false;
   let inputRevision = 0;
 
@@ -31,7 +32,8 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
   async function refresh(expected: string, manual: boolean) {
     if (refreshing) throw new HttpError(409, "An OBS program refresh is already in progress.");
     if (!obs.status.connected) throw new HttpError(503, "OBS is disconnected.");
-    const needsRefresh = () => state.program?.selection === expected && state.program.status !== "ready";
+    const needsRefresh = () => state.program?.selection === expected &&
+      (manual ? state.program.status !== "ready" : state.program.status === "stale");
     if (!needsRefresh()) throw new HttpError(409, "The OBS program or the selected view changed. Check the program status and try again.");
     refreshing = true;
     try {
@@ -41,6 +43,7 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
       if (!manual) {
         if (!obs.outputsIdle || !needsRefresh()) return;
         const outputBefore = obs.outputRevision;
+        probedOutputRevision = outputBefore;
         const opts = { timeoutMs: STATUS_TIMEOUT_MS };
         const [stream, record] = await Promise.all([
           obs.request("GetStreamStatus", undefined, opts),
@@ -56,7 +59,7 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
       // The old document can be in flight while OBS handles the button. Only the reloaded page
       // can confirm recovery, even if the old one finally reported this same view.
       minimumConnection = latestConnection + 1;
-      consideredAutomatic = true;
+      refreshSent = true;
       clearWait();
       // Updating a legacy URL already recreates OBS's browser. A second refresh could blank it again.
       const pressed = mode === "legacy" ?
@@ -77,7 +80,8 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
     if (selection !== program?.selection) {
       clearWait();
       selection = program?.selection;
-      consideredAutomatic = false;
+      refreshSent = false;
+      probedOutputRevision = undefined;
       readyConnection = 0;
     }
     if (program?.status === "ready" && state.obsSetup && !state.obsSetup.programManaged) {
@@ -95,11 +99,12 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
         store.setProgramStatus("stale");
       }, PROGRAM_GRACE_MS);
     }
-    if (program.status === "stale" && state.obsSetup?.program && !refreshing && !consideredAutomatic) {
-      consideredAutomatic = true;
-      if (obs.outputsIdle) {
-        void refresh(program.selection, false).catch((e) => console.warn("[obs] program refresh failed:", (e as Error).message));
-      }
+    if (program.status === "stale" && state.obsSetup?.program && !refreshing && !refreshSent &&
+        obs.outputsIdle && probedOutputRevision !== obs.outputRevision) {
+      // A failed or invalidated probe may try again when OBS supplies new idle evidence.
+      // Re-observing the same snapshot (including in refresh's finally) must not start another probe.
+      probedOutputRevision = obs.outputRevision;
+      void refresh(program.selection, false).catch((e) => console.warn("[obs] program refresh failed:", (e as Error).message));
     }
   }
 
@@ -121,7 +126,8 @@ export function createProgramRecovery({ store, obs, inputName, port, recheckSetu
       if (connection < minimumConnection || connection !== latestConnection || !state.obsSetup?.programManaged) return;
       if (!state.program || message.selection !== state.program.selection || message.path !== state.onAir?.path) return;
       readyConnection = connection;
-      consideredAutomatic = false;
+      refreshSent = false;
+      probedOutputRevision = undefined;
       store.setProgramStatus("ready");
     },
     async manual(expected: unknown) {
