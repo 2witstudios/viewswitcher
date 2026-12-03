@@ -25,6 +25,7 @@ export function EditorHeader({ crumb, title, onBack, open }: {
     onRenameStart: () => void;
     onRename: (name: string | null) => void;
     onAir: boolean;
+    programReady: boolean;
     addDisabled: boolean;
     addOpen: boolean;
     setAddOpen: (open: boolean) => void;
@@ -52,7 +53,7 @@ export function EditorHeader({ crumb, title, onBack, open }: {
               </button>
             )}
           </div>
-          {open.onAir && <span className="onair-pill"><span className="dot" />ON AIR</span>}
+          {open.onAir && <span className="onair-pill">{open.programReady ? <><span className="dot" />IN OBS</> : "SELECTED"}</span>}
           <div className="editor-spacer" style={{ flex: 1 }} />
           <div className="add-wrap">
             <button type="button" className="btn add-btn" aria-haspopup="menu" aria-expanded={open.addOpen} disabled={open.addDisabled}
@@ -80,12 +81,12 @@ export function EditorHeader({ crumb, title, onBack, open }: {
 }
 
 /** Under the top bar: a template's note, or the live banner with Edit a copy instead. */
-export function EditorBanner({ isTemplate, onAir, onEditCopy }: { isTemplate: boolean; onAir: boolean; onEditCopy: () => void }) {
+export function EditorBanner({ isTemplate, onAir, programReady, onEditCopy }: { isTemplate: boolean; onAir: boolean; programReady: boolean; onEditCopy: () => void }) {
   if (onAir) {
     return (
       <div className="live-banner" role="status">
-        <span className="dot" />
-        <span><b>Live.</b> Changes show on air as you make them.</span>
+        {programReady ? <><span className="dot" /><span><b>Loaded in OBS.</b> Edits update the program browser as you make them.</span></> :
+          <span>The OBS program browser has not confirmed this view.</span>}
         <div style={{ flex: 1 }} />
         <button type="button" className="btn" onClick={onEditCopy}>Edit a copy instead</button>
       </div>

@@ -10,7 +10,7 @@ import type { Slot } from "@viewswitcher/shared";
 import type { FrameState } from "./scene-frame";
 
 /** `from`: the path the scene had before (renamed on air, or the stream copy it replaced): no transition for that. */
-export type Job = { url: string; path: string; from?: string };
+export type Job = { url: string; path: string; from?: string; selection?: string };
 /** One of the two scene frames the page swaps between. */
 export type FrameIndex = 0 | 1;
 
@@ -26,6 +26,8 @@ export type ProgramEffects = {
   reportSlots(path: string, slots: Slot[]): Promise<unknown>;
   /** Show scene frame `i`, hiding the other. */
   show(i: FrameIndex): void;
+  /** The job is now shown and the transition has uncovered it. */
+  rendered(job: Job): void;
   /** Empty scene frame `i`. */
   unload(i: FrameIndex): void;
   /** Cover the screen with the transition (true: play it), or uncover it. */
@@ -53,6 +55,7 @@ export function createProgramLoop(fx: ProgramEffects) {
   let shown: Job | null = null;
   let front: FrameIndex = 0;
   let running = false;
+  const hasWork = () => desired !== null && (desired.url !== shown?.url || desired.selection !== shown?.selection);
   /** The file version each scene frame shows (its data-vs-hash), from its bridge. */
   const frameVersion: [string | null, string | null] = [null, null];
   /** What each scene's bridge last said, by path, for the version it's for (the url's v=); null slots: it didn't answer. */
@@ -72,7 +75,7 @@ export function createProgramLoop(fx: ProgramEffects) {
     if (running) return;
     running = true;
     try {
-      while (desired && desired.url !== shown?.url) {
+      while (desired && hasWork()) {
         const job = desired;
         const newer = nudge.promise;
         const superseded = () => desired !== job;
@@ -95,7 +98,6 @@ export function createProgramLoop(fx: ProgramEffects) {
         const slots = st?.slots ?? seen?.slots ?? [];
         if (!st) {
           fx.log({ warning: `scene didn't answer the bridge: ${seen?.slots ? "keeping its last known slots" : "showing no sources until it does"}`, path: job.path });
-          askLater(job, back, v);
         }
         const wipeIt = shown !== null && shown.path !== job.path && !(job.from && job.from === shown.path);
         if (wipeIt) {
@@ -111,6 +113,10 @@ export function createProgramLoop(fx: ProgramEffects) {
           await fx.sleep(fx.hold());
           fx.wipe(false);
         }
+        // An iframe load event also fires for an error page. The served view's bridge
+        // must answer before the program page confirms it, even when there are no slots.
+        if (st) fx.rendered(job);
+        else askLater(job, back, v);
         // Off air: emptied once it's hidden, so nothing in it keeps playing.
         clear(old);
       }
@@ -123,7 +129,7 @@ export function createProgramLoop(fx: ProgramEffects) {
       running = false;
       fx.wipe(false);
       // A request may have arrived after the loop's last check.
-      if (desired && desired.url !== shown?.url) void run();
+      if (hasWork()) void run();
     }
   }
 
@@ -138,6 +144,7 @@ export function createProgramLoop(fx: ProgramEffects) {
         known.set(job.path, { v, slots: late.slots });
         frameVersion[slot] = late.version;
         fx.reportSlots(job.path, late.slots).catch(() => {});
+        fx.rendered(job);
       });
     }
   }

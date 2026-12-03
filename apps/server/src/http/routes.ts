@@ -17,6 +17,7 @@ import type { McpDeps } from "../mcp/server";
 import type { OBSClient } from "../obs";
 import type { setupObs } from "../obs-setup";
 import type { Pairing } from "../pairing";
+import type { ProgramRecovery } from "../program-recovery";
 import type { Route } from "./dispatch";
 import { agentRoutes } from "./routes/agent";
 import { fileRoutes } from "./routes/files";
@@ -37,11 +38,11 @@ export type RouteDeps = {
   starter: string;
   /** The built switcher. */
   webDist: string;
-  /** OBS's scene and source names, and the port its program source loads. */
+  /** OBS's scene and source names. */
   obsNames: Parameters<typeof setupObs>[1];
-  obsPort: number;
   store: LiveStore;
   obs: OBSClient;
+  programRecovery: ProgramRecovery;
   placer: Placer;
   /** Whether a program page's slot report is the newest from that page (slot-order.ts). */
   acceptSlots: (page: unknown, seq: unknown) => boolean;

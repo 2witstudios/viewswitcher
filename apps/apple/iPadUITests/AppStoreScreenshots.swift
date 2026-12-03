@@ -41,11 +41,17 @@ final class AppStoreScreenshots: XCTestCase {
         return app.webViews.firstMatch
     }
 
-    /// Tap a view's cover: it goes on air, and OBS switches.
+    private func selectedView(_ web: XCUIElement, _ label: String) -> XCUIElement {
+        web.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Selected: \(label)", "Loaded in OBS: \(label)"
+        )).firstMatch
+    }
+
+    /// Tap a view's cover and wait for its selection in the switcher.
     private func takeView(_ web: XCUIElement, _ label: String) {
         let cover = web.buttons["Put \(label) on air"].firstMatch
         XCTAssertTrue(cover.waitForExistence(timeout: 20), "the \(label) cover")
-        let pill = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "On air: \(label)")).firstMatch
+        let pill = selectedView(web, label)
         if !pill.waitForExistence(timeout: 2) {
             // Below the fold (an iPhone held upright): scroll to it, tap, and scroll back to the top.
             var swipes = 0
@@ -53,7 +59,7 @@ final class AppStoreScreenshots: XCTestCase {
             cover.tap()
             for _ in 0..<swipes { web.swipeDown(velocity: .slow) }
         }
-        XCTAssertTrue(pill.waitForExistence(timeout: 10), "\(label) went on air")
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "\(label) was selected")
     }
 
     /// The 13-inch iPad set: the sports podcast and the church, nothing else.
@@ -122,7 +128,7 @@ final class AppStoreScreenshots: XCTestCase {
         takeView(web, "Sermon")
         app.terminate() // reopened at the top of the page (the tap may have scrolled it)
         web = try launch(.portrait, path: grace)
-        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On air: Sermon'")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(selectedView(web, "Sermon").waitForExistence(timeout: 20))
         try shot("2-sermon-portrait", "portrait")
         app.terminate()
 
@@ -131,7 +137,7 @@ final class AppStoreScreenshots: XCTestCase {
         takeView(web, "Pastor")
         app.terminate()
         web = try launch(.portrait, path: grace)
-        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On air: Pastor'")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(selectedView(web, "Pastor").waitForExistence(timeout: 20))
         try shot("3-pastor-portrait", "portrait")
     }
 }

@@ -30,16 +30,17 @@ function useCoverScale(el: HTMLElement | null) {
  *  Mac, the iPad and the deck don't load and run a hidden copy of the on-air scene. */
 export function OnAirHero() {
   const onAir = useLive((l) => (l.connected ? l.state?.onAir : null));
+  const confirmed = useLive((l) => l.state?.program?.status === "ready");
   const src = useLive((l) => (onAir ? sceneUrl(onAir.path, l.versions, true) : null));
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   useCoverScale(box);
   const shown = isUprightPhone({ upright: useMedia(UPRIGHT), deck: useMedia(DECK) });
   if (!shown || !onAir || !src) return null;
   return (
-    <section className="onair-hero" aria-label="On air">
-      <div className="cover live" ref={setBox}>
+    <section className="onair-hero" aria-label={confirmed ? "View loaded in OBS" : "Selected view"}>
+      <div className={`cover${confirmed ? " live" : ""}`} ref={setBox}>
         <iframe title={onAir.label} src={src} sandbox={SCENE_SANDBOX} tabIndex={-1} />
-        <span className="badge">ON AIR</span>
+        <span className={`badge${confirmed ? "" : " quiet"}`}>{confirmed ? "IN OBS" : "SELECTED"}</span>
       </div>
       <span className="label">{onAir.label}</span>
     </section>
@@ -66,6 +67,7 @@ export function SceneTile({ label, path, live, badge, onActivate, onEdit, editCh
   // dozens); away from it the cover is an empty box of the same size.
   const near = useNearScreen(box);
   const wanted = useLive((l) => sceneUrl(path, l.versions, true));
+  const confirmed = useLive((l) => !!live && l.connected && l.state?.program?.status === "ready");
   const own = useLive((l) => ownFile(path, l.versions));
   const src = useTileSrc(wanted, own, box, near);
   const [open, setOpen] = useState(false);
@@ -79,13 +81,13 @@ export function SceneTile({ label, path, live, badge, onActivate, onEdit, editCh
       <button
         type="button"
         ref={setBox}
-        className={`cover${live ? " live" : ""}`}
+        className={`cover${confirmed ? " live" : ""}`}
         aria-label={onActivate ? `Put ${label} on air` : `Options for ${label}`}
         onClick={onActivate ?? (() => openMenu())}
         onContextMenu={openMenu}
       >
         {near && <iframe title={label} src={src} sandbox={SCENE_SANDBOX} tabIndex={-1} />}
-        {live ? <span className="badge">ON AIR</span> : badge ? <span className="badge quiet">{badge}</span> : null}
+        {live ? <span className={`badge${confirmed ? "" : " quiet"}`}>{confirmed ? "IN OBS" : "SELECTED"}</span> : badge ? <span className="badge quiet">{badge}</span> : null}
       </button>
       <div className="tile-meta">
         <div className="names">

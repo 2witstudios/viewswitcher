@@ -8,6 +8,10 @@ public struct LiveState: Decodable, Equatable, Sendable {
         public var label: String
         public init(label: String) { self.label = label }
     }
+    public struct Program: Decodable, Equatable, Sendable {
+        public var status: String
+        public init(status: String) { self.status = status }
+    }
     public struct Obs: Decodable, Equatable, Sendable {
         public var connected: Bool
         public var recording: Bool
@@ -53,15 +57,17 @@ public struct LiveState: Decodable, Equatable, Sendable {
     }
 
     public var onAir: OnAir?
+    public var program: Program?
     public var obs: Obs
     public var obsSetup: ObsSetup?
     public var usb: Usb?
 
-    public init(onAir: OnAir? = nil, obs: Obs, obsSetup: ObsSetup? = nil, usb: Usb? = nil) {
+    public init(onAir: OnAir? = nil, obs: Obs, obsSetup: ObsSetup? = nil, usb: Usb? = nil, program: Program? = nil) {
         self.onAir = onAir
         self.obs = obs
         self.obsSetup = obsSetup
         self.usb = usb
+        self.program = program
     }
 
     /// OBS is streaming or recording: Set Up OBS asks first.

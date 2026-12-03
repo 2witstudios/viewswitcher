@@ -41,9 +41,27 @@ const LEGACY = { scene: "Daisy Live", program: "Daisy Program", ground: "Daisy G
 // 127.0.0.1, not localhost: OBS's browser may resolve localhost to IPv6 (::1), which the server doesn't listen on.
 export const programUrl = (port: number) => `http://127.0.0.1:${port}/program`;
 
+/** Only the configured input gets this URL. The plain /program URL remains a preview. */
+export const managedProgramUrl = (port: number, inputName: string) =>
+  `${programUrl(port)}?${new URLSearchParams({ source: inputName })}`;
+
+type ProgramInput = { inputKind?: string; inputSettings?: { url?: string; is_local_file?: boolean } };
+const readProgramInput = (obs: ObsRequester, inputName: string) =>
+  obs.request<ProgramInput>("GetInputSettings", { inputName });
+
+function programInputMode({ inputKind, inputSettings }: ProgramInput, inputName: string, port: number) {
+  if (inputKind !== "browser_source" || !inputSettings || inputSettings.is_local_file === true) return null;
+  if (inputSettings.url === managedProgramUrl(port, inputName)) return "managed";
+  return inputSettings.url === programUrl(port) ? "legacy" : null;
+}
+
+export async function checkProgramInput(obs: ObsRequester, inputName: string, port: number) {
+  return programInputMode(await readProgramInput(obs, inputName), inputName, port);
+}
+
 export async function setupObs(obs: ObsRequester, names: SetupNames, port: number, { switchProgram = true }: SetupOptions = {}): Promise<SetupReport> {
   const { obsScene, programSource, groundSource, sources } = names;
-  const url = programUrl(port);
+  const url = managedProgramUrl(port, programSource);
   const log: string[] = [];
 
   const rename = async (request: string, from: string, to: string, key: string, newKey: string) => {
@@ -79,8 +97,15 @@ export async function setupObs(obs: ObsRequester, names: SetupNames, port: numbe
     return id;
   };
 
-  const settings = { url, width: 1920, height: 1080, fps_custom: false, reroute_audio: false, shutdown: false };
-  const itemId = await ensure({ inputName: programSource, inputKind: "browser_source", inputSettings: settings }, settings, `browser source "${programSource}" → ${url}`);
+  const settings = { url, is_local_file: false, width: 1920, height: 1080, fps_custom: false, reroute_audio: false, shutdown: false };
+  const existing = await readProgramInput(obs, programSource).catch((e) => {
+    if (e instanceof OBSRequestError && e.code === 600) return null;
+    throw e;
+  });
+  if (existing && existing.inputKind !== "browser_source") throw new Error(`"${programSource}" is already in use by an OBS input that isn't a browser source.`);
+  // Recovery migrates a working legacy URL only after OBS confirms idle or a person confirms a refresh.
+  const update = existing && programInputMode(existing, programSource, port) === "legacy" ? { ...settings, url: programUrl(port) } : settings;
+  const itemId = await ensure({ inputName: programSource, inputKind: "browser_source", inputSettings: settings }, update, `browser source "${programSource}" → ${url}`);
 
   // The ground color every scene sits on (scenes are transparent). The server recolors it to the
   // on-air org's ground (org.json) whenever a scene from another org goes on air, so an existing
@@ -178,12 +203,8 @@ export async function checkObsSetup(obs: ObsRequester, names: SetupNames, port: 
   const { sceneItems } = await obs.request<{ sceneItems: { sourceName: string }[] }>("GetSceneItemList", { sceneName: names.obsScene });
   const present = new Set(sceneItems.map((i) => i.sourceName));
   const ordered = sceneItems[0]?.sourceName === names.groundSource && sceneItems.at(-1)?.sourceName === names.programSource;
-  let program = present.has(names.programSource);
-  if (program) {
-    const { inputSettings } = await obs.request<{ inputSettings: { url?: string } }>("GetInputSettings", { inputName: names.programSource });
-    program = inputSettings.url === programUrl(port);
-  }
-  return { scene: true, program, ground: present.has(names.groundSource), ordered, missingDevices: names.sources.filter((d) => !present.has(d)) };
+  const mode = present.has(names.programSource) ? await checkProgramInput(obs, names.programSource, port) : null;
+  return { scene: true, program: mode !== null, programManaged: mode === "managed", ground: present.has(names.groundSource), ordered, missingDevices: names.sources.filter((d) => !present.has(d)) };
 }
 
 if (import.meta.main) {

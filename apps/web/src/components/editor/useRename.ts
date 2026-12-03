@@ -16,7 +16,6 @@ export function useRename(opts: {
   current: () => SceneBase | null;
   /** The library's name for the scene, until the file is read. */
   fallback: string;
-  onAir: () => boolean;
   /** Finish typing and nudges, then wait for every save, then run `then`; false if a conflict came up. */
   settle: (then?: () => void) => Promise<boolean>;
   setBase: (b: SceneBase) => void;
@@ -47,7 +46,7 @@ export function useRename(opts: {
         const r = await api.renameScene(path, b.hash, clean);
         setNamed(clean);
         if (r.path !== path) {
-          toast(o.current.onAir() ? `Renamed: ${clean}. It's still on air.` : `Renamed: ${clean}`);
+          toast(`Renamed: ${clean}`);
           o.current.moved(r.path);
           return;
         }

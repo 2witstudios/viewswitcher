@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { api } from "../lib/api";
+import { clientKind, inDesktopApp } from "../lib/client-kind";
 import { setLibraryOpen, useLibraryOpen } from "../lib/library-sheet";
 import { appLink, useLive } from "../lib/live";
 import { openAgentSheet, SparkleIcon } from "./AgentSheet";
@@ -12,6 +13,7 @@ export function PageHead({ crumb, title }: { crumb: ReactNode; title: string }) 
   const connected = useLive((l) => l.connected);
   const obs = useLive((l) => l.state?.obs);
   const onAir = useLive((l) => l.state?.onAir);
+  const programReady = useLive((l) => l.state?.program?.status === "ready");
   const usb = useLive((l) => l.state?.usb);
   const openEditor = useOpenEditor();
   const libraryOpen = useLibraryOpen();
@@ -28,15 +30,15 @@ export function PageHead({ crumb, title }: { crumb: ReactNode; title: string }) 
           </button>
         </div>
         <div className="livebar">
-          <span className={`pill${onAir ? "" : " off"}`}>
+          <span className={`pill${onAir && connected && programReady ? "" : " off"}`}>
             <span className="dot" />
-            {connected ? (onAir ? `On air: ${onAir.label}` : "Nothing on air") : "Reconnecting…"}
+            {connected ? (onAir ? `${programReady ? "Loaded in OBS" : "Selected"}: ${onAir.label}` : "No view selected") : "Reconnecting…"}
           </span>
           <button type="button" className="out-btn ai-btn" onClick={openAgentSheet}>
             <SparkleIcon />EDIT WITH AI
           </button>
           {onAir && connected && (
-            <button type="button" className="out-btn edit-onair" aria-label={`Edit ${onAir.label}, on air`} onClick={() => openEditor(onAir.path)}>
+            <button type="button" className="out-btn edit-onair" aria-label={`Edit selected view, ${onAir.label}`} onClick={() => openEditor(onAir.path)}>
               <PencilIcon />EDIT
             </button>
           )}
@@ -62,9 +64,39 @@ export function PageHead({ crumb, title }: { crumb: ReactNode; title: string }) 
           )}
         </div>
       </header>
+      <ProgramStatus />
       <Warnings />
       <SetupCard />
     </>
+  );
+}
+
+const hostApp = typeof navigator !== "undefined" && inDesktopApp(clientKind(navigator.userAgent));
+
+function ProgramStatus() {
+  const program = useLive((l) => l.connected && l.state?.obs.connected ? l.state.program : undefined);
+  const canRefresh = useLive((l) => !!l.state?.obsSetup?.program);
+  const [refreshing, setRefreshing] = useState(false);
+  if (!program || (program.status === "ready" && !refreshing)) return null;
+
+  const refresh = async () => {
+    if (!confirm("Refresh the OBS program browser? The overlay may briefly go blank on stream or in the recording.")) return;
+    setRefreshing(true);
+    try {
+      await attempt(() => api.refreshProgram(program.selection));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  return (
+    <div className="program-status">
+      <span role="status">
+        {refreshing ? "Refreshing the OBS program browser…" : program.status === "stale" ?
+          "The OBS program browser has not confirmed the selected view." : "Waiting for the selected view to load in OBS…"}
+      </span>
+      {hostApp && canRefresh &&
+        <button type="button" className="btn" disabled={refreshing || program.status !== "stale"} onClick={refresh}>Refresh OBS program</button>}
+    </div>
   );
 }
 

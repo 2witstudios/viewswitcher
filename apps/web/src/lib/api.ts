@@ -65,6 +65,7 @@ export const api = {
 
   putOnAir: (b: { path: string; label: string; projectId?: string; streamId?: string }) => post("/api/onair", b),
   reportSlots: (b: { path: string; slots: unknown[]; page?: string; seq?: number }) => post("/api/program/slots", b),
+  refreshProgram: (selection: string) => post("/api/obs/program/refresh", { confirmed: true, selection }),
 
   createProject: (org: string, name: string, templates: string[]) => change<{ projectId: string }>("/api/projects", { org, name, templates }),
   createStream: (org: string, projectId: string, name: string, date: string) =>

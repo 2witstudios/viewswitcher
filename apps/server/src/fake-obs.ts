@@ -108,8 +108,13 @@ export function fakeObs(init: FakeObsInit = {}) {
         const png = init.screenshot ? await init.screenshot(d.sourceName, size) : solidPng(size.width, size.height, [0, 0, 0, 0]);
         return { imageData: `data:image/png;base64,${Buffer.from(png).toString("base64")}` };
       }
-      case "GetInputSettings":
-        return { inputSettings: (inputs.get(d.inputName) ?? fail(type, 600)).settings };
+      case "GetInputSettings": {
+        const input = inputs.get(d.inputName) ?? fail(type, 600);
+        return { inputKind: input.kind, inputSettings: input.settings };
+      }
+      case "PressInputPropertiesButton":
+        if (inputs.get(d.inputName)?.kind !== "browser_source" || d.propertyName !== "refreshnocache") fail(type, 600);
+        return {};
       case "SetInputSettings": {
         const input = inputs.get(d.inputName) ?? fail(type, 600);
         input.settings = { ...input.settings, ...d.inputSettings };

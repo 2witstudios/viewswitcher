@@ -14,9 +14,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { freshUrl, shouldBackstop } from "../lib/backstop";
-import { createProgramLoop, type FrameIndex } from "../lib/program-loop";
+import { createProgramLoop, type FrameIndex, type Job } from "../lib/program-loop";
 import { cleanSlots, type FrameState, frameState, SCENE_SANDBOX } from "../lib/scene-frame";
-import { onLiveEdit, sceneUrl, useLive } from "../lib/live";
+import { onLiveEdit, reportProgramRendered, sceneUrl, useLive } from "../lib/live";
 
 // Report errors to the server log: the OBS browser has no devtools by default.
 const report = (data: object) => fetch("/api/log", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ where: "program", ...data }) }).catch(() => {});
@@ -71,6 +71,9 @@ export const Route = createFileRoute("/program")({
   component: function Program() {
     // Only what's on air and its files' versions: not the warnings, OBS or the agent, and not other files.
     const onAir = useLive((l) => l.state?.onAir ?? null);
+    const selection = useLive((l) => l.state?.program?.selection);
+    const managed = useLive((l) => l.state?.obsSetup?.programManaged === true);
+    const connected = useLive((l) => l.connected);
     // Scenes load with data-vs element ids (?edit) so the editor's live edits can find their element.
     // A scene whose file was deleted on air isn't loaded again: the frame keeps the version it has,
     // where a reload would put the server's 404 on stream.
@@ -79,6 +82,7 @@ export const Route = createFileRoute("/program")({
     const [frames, setFrames] = useState<[string | null, string | null]>([null, null]);
     const [front, setFront] = useState(0);
     const [wipe, setWipe] = useState(false);
+    const [rendered, setRendered] = useState<Job | null>(null);
     const [transitionSrc, setTransitionSrc] = useState<string | null>(null);
     const transitionRef = useRef<HTMLIFrameElement>(null);
     const transitionLoaded = useRef<string | null>(null); // transition URL in the frame (without &load)
@@ -106,11 +110,12 @@ export const Route = createFileRoute("/program")({
       new Promise<void>((resolve) => {
         const src = `${url}&load=${++seq.current}`;
         const done = () => {
+          clearTimeout(timeout);
           waiters.current.delete(src);
           resolve();
         };
+        const timeout = setTimeout(done, LOAD_TIMEOUT);
         waiters.current.set(src, done);
-        setTimeout(done, LOAD_TIMEOUT);
         put(src);
       });
     const setFrame = (i: FrameIndex, src: string | null) => setFrames((f) => (f[i] === src ? f : i === 0 ? [src, f[1]] : [f[0], src]));
@@ -140,6 +145,7 @@ export const Route = createFileRoute("/program")({
       ask: (i) => ask(refs[i]!.current),
       reportSlots: (path, slots) => api.reportSlots({ path, slots, ...slotOrder() }),
       show: (i) => setFront(i),
+      rendered: setRendered,
       unload: (i) => setFrame(i, null),
       wipe: (on) => {
         // Tell the transition page to play (it can animate on the "play" class; see scene.js).
@@ -152,6 +158,14 @@ export const Route = createFileRoute("/program")({
       log: report,
     });
     const program = loop.current;
+
+    useEffect(() => {
+      // Wait for React to commit the visible frame. A placement request by itself is sent
+      // underneath the transition, and reconnecting sockets need a fresh receipt.
+      if (connected && managed && !wipe && rendered?.selection && rendered.selection === selection && program.shown() === rendered && front === program.front()) {
+        reportProgramRendered(rendered.path, rendered.selection);
+      }
+    }, [connected, front, managed, program, rendered, selection, wipe]);
 
     // Live edits from the scene editor: change the on-air frame's DOM (never the file), only when the
     // edit was made against the version this frame shows. When a moved element is or holds a camera
@@ -186,7 +200,7 @@ export const Route = createFileRoute("/program")({
         backstop.current = setTimeout(() => {
           // Not if a saved version replaced it, or the operator asked for another scene meanwhile.
           if (!shouldBackstop(program.shown(), program.desired(), job)) return;
-          program.request({ url: freshUrl(job.url, ++seq.current), path: job.path });
+          program.request({ ...job, url: freshUrl(job.url, ++seq.current) });
         }, LIVE_EDIT_BACKSTOP_MS);
       });
       // The bridge answers each live edit; when it moved a camera box, report the slots again (at most
@@ -217,16 +231,17 @@ export const Route = createFileRoute("/program")({
 
     useEffect(() => {
       if (!target || !onAir) return;
-      if (program.desired()?.url === target) return;
-      program.request({ url: target, path: onAir.path, from: onAir.renamedFrom });
-    }, [target]);
+      const desired = program.desired();
+      if (desired?.url === target && desired.selection === selection) return;
+      program.request({ url: target, path: onAir.path, from: onAir.renamedFrom, selection });
+    }, [target, selection]);
 
     return (
       <div className="program">
         <div className="program-stage" style={{ transform: `scale(${scale})` }}>
           {frames.map((src, i) =>
             src ? (
-              <iframe key={i} ref={refs[i]} title={`Program ${i}`} src={src} sandbox={SCENE_SANDBOX} onLoad={() => onLoad(refs[i].current)}
+              <iframe key={src} ref={refs[i]} title={`Program ${i}`} src={src} sandbox={SCENE_SANDBOX} onLoad={(e) => onLoad(e.currentTarget)}
                 style={{ visibility: i === front ? "visible" : "hidden" }} />
             ) : null,
           )}
