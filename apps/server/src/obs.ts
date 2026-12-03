@@ -45,6 +45,7 @@ type Options = {
 };
 
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void; type: string };
+type Output = "recording" | "streaming";
 
 export class OBSClient {
   status: ObsStatus = { connected: false, recording: false, streaming: false };
@@ -54,8 +55,9 @@ export class OBSClient {
    */
   outputsKnown = false;
   outputRevision = 0;
-  private outputEvents: Partial<Record<"recording" | "streaming", { active: boolean; stopped: boolean }>> = {};
-  private unconfirmedToggles = new Set<"recording" | "streaming">();
+  private outputEvents: Partial<Record<Output, { active: boolean; stopped: boolean; startRevision?: number }>> = {};
+  private unconfirmedToggles = new Set<Output>();
+  private unconfirmedStarts = new Set<Output>();
   private ws?: WebSocket;
   private pending = new Map<string, Pending>();
   private seq = 0;
@@ -101,7 +103,8 @@ export class OBSClient {
   /** A starting, stopping or reconnecting output is unsafe even if its active flag is still false. */
   get outputsIdle() {
     return this.status.connected && this.outputsKnown && !this.status.streaming && !this.status.recording &&
-      this.unconfirmedToggles.size === 0 && ![...this.pending.values()].some((p) => p.type === "ToggleRecord" || p.type === "ToggleStream") &&
+      this.unconfirmedToggles.size === 0 && this.unconfirmedStarts.size === 0 &&
+      ![...this.pending.values()].some((p) => p.type === "ToggleRecord" || p.type === "ToggleStream") &&
       Object.values(this.outputEvents).every((event) => event.stopped);
   }
 
@@ -114,11 +117,25 @@ export class OBSClient {
       this.unconfirmedToggles.add(output);
     }
     const response = this.send<T>(requestType, timeoutMs, (requestId) => ({ op: 6, d: { requestType, requestId, requestData } }));
-    if (!output) return response;
-    return response.finally(() => {
+    return output ? this.confirmToggle(output, response) : response;
+  }
+
+  private async confirmToggle<T>(output: Output, response: Promise<T>): Promise<T> {
+    const ws = this.ws;
+    const startBefore = this.outputEvents[output]?.startRevision;
+    let outputActive: unknown;
+    try {
+      const result = await response;
+      outputActive = (result as { outputActive?: unknown })?.outputActive;
+      return result;
+    } finally {
+      // A delayed STOPPED from an earlier toggle cannot confirm an accepted or uncertain start.
+      if (ws && this.ws === ws && outputActive !== false && this.outputEvents[output]?.startRevision === startBefore) {
+        this.unconfirmedStarts.add(output);
+      }
       // OBS may have sent STOPPED while this toggle was still in flight.
       if (this.outputsIdle) this.opts.onStatus?.(this.status);
-    });
+    }
   }
 
   /**
@@ -198,6 +215,7 @@ export class OBSClient {
         this.outputsKnown = false;
         this.outputEvents = {};
         this.unconfirmedToggles.clear();
+        this.unconfirmedStarts.clear();
         this.outputRevision++;
         this.update({ connected: true, auth: undefined }); // published now, not only once refresh() has answered
         for (const w of this.waiters.splice(0)) w();
@@ -211,7 +229,13 @@ export class OBSClient {
           this.outputRevision++;
           this.unconfirmedToggles.delete(output);
           const active = eventData?.outputActive === true;
-          this.outputEvents[output] = { active, stopped: eventData?.outputState === "OBS_WEBSOCKET_OUTPUT_STOPPED" && eventData?.outputActive === false };
+          const starting = active || eventData?.outputState === "OBS_WEBSOCKET_OUTPUT_STARTING";
+          if (starting) this.unconfirmedStarts.delete(output);
+          this.outputEvents[output] = {
+            active,
+            stopped: eventData?.outputState === "OBS_WEBSOCKET_OUTPUT_STOPPED" && eventData?.outputActive === false,
+            startRevision: starting ? this.outputRevision : this.outputEvents[output]?.startRevision,
+          };
           this.update({ [output]: active });
         }
         this.opts.onEvent?.(eventType, eventData ?? {});
