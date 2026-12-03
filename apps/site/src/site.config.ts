@@ -36,7 +36,7 @@ export const site = {
   windowsSetupUrl: "https://github.com/2witstudios/viewswitcher/releases/latest/download/ViewSwitcher-win-Setup.exe",
   windowsAppReleased: flag("SITE_WINDOWS_APP", WINDOWS_APP_RELEASED, process.env.SITE_WINDOWS_APP),
   /** The Mac app's current release. Update with each release: the version that /download and the structured data state. */
-  mac: { version: "1.2.0", minOS: "14", minOSName: "macOS 14 Sonoma" },
+  mac: { version: "1.3.0", minOS: "14", minOSName: "macOS 14 Sonoma" },
   /** Drop the demo recording here (public/demo/viewswitcher-demo.mp4) and the hero plays it. */
   demoVideo: "/demo/viewswitcher-demo.mp4",
   macAppReleased: macAppFlag(MAC_APP_RELEASED, process.env.SITE_MAC_APP),
