@@ -44,6 +44,7 @@ export function SceneEditor({ org, path, rename = false }: { org: string; path: 
   const router = useRouter();
   const { data: library } = useLibrary(org);
   const onAir = useLive((l) => l.state?.onAir?.path === path);
+  const programReady = useLive((l) => l.connected && l.state?.program?.status === "ready");
   const onAirRef = useRef(onAir);
   onAirRef.current = onAir;
   const place = placeOf(library, path);
@@ -342,7 +343,6 @@ export function SceneEditor({ org, path, rename = false }: { org: string; path: 
     base,
     current: () => baseRef.current,
     fallback: place.title,
-    onAir: () => onAirRef.current,
     settle,
     setBase: doc.setBase,
     load: () => doc.load(),
@@ -409,6 +409,7 @@ export function SceneEditor({ org, path, rename = false }: { org: string; path: 
           onRenameStart: names.startNaming,
           onRename: names.done,
           onAir,
+          programReady,
           addDisabled: !ready || !idle,
           addOpen,
           setAddOpen,
@@ -423,11 +424,11 @@ export function SceneEditor({ org, path, rename = false }: { org: string; path: 
           leaving: mode.kind === "leaving",
         }}
       />
-      <EditorBanner isTemplate={isTemplate} onAir={onAir} onEditCopy={editCopy} />
+      <EditorBanner isTemplate={isTemplate} onAir={onAir} programReady={programReady} onEditCopy={editCopy} />
 
       <div className="editor-area" ref={area}>
         {base && (
-          <div className={`editor-stage${onAir ? " live" : ""}`} style={{ width: SCENE_W * s, height: SCENE_H * s }}>
+          <div className={`editor-stage${onAir && programReady ? " live" : ""}`} style={{ width: SCENE_W * s, height: SCENE_H * s }}>
             <iframe
               key={frameKey}
               ref={frame}

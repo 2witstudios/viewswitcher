@@ -123,6 +123,8 @@ export type ObsStatus = {
 
 /** What OBS has of what the switcher needs (see "Set up OBS"). */
 export type ObsSetup = {
+  /** The configured program input uses its source-scoped URL. */
+  programManaged?: boolean;
   /** The "ViewSwitcher" scene exists. */
   scene: boolean;
   /** Its program browser source exists and shows this server's /program. */
@@ -169,6 +171,8 @@ export type AgentClients = { claudeCode: boolean; claudeDesktop: boolean; cursor
 
 export type LiveState = {
   onAir: OnAir | null;
+  /** The program browser's receipt for this selection. Absent when there is no loadable selection. */
+  program?: { selection: string; status: "pending" | "ready" | "stale" };
   obs: ObsStatus;
   /** null until OBS is connected and checked. */
   obsSetup: ObsSetup | null;

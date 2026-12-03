@@ -14,11 +14,13 @@ function page(opts: {
   load?: (url: string) => Promise<void>;
   answer?: (url: string) => FrameState | null | Promise<FrameState | null>;
   report?: () => Promise<unknown>;
+  hold?: () => Promise<void>;
 } = {}) {
   const frames: [string | null, string | null] = [null, null];
   const events: string[] = [];
   const asks: string[] = [];
   const reports: { path: string; slots: Slot[] }[] = [];
+  const rendered: Job[] = [];
   const timers: (() => void)[] = [];
   let front: FrameIndex | null = null;
   const fx: ProgramEffects = {
@@ -42,18 +44,19 @@ function page(opts: {
       front = i;
       events.push(`show ${i} ${frames[i]?.split("/").pop()}`);
     },
+    rendered: (job) => void rendered.push(job),
     unload: (i) => {
       if (frames[i]) events.push(`unload ${i}`);
       frames[i] = null;
     },
     wipe: (on) => void events.push(on ? "wipe" : "unwipe"),
-    hold: () => 0,
-    sleep: () => Promise.resolve(),
+    hold: () => opts.hold ? 5000 : 0,
+    sleep: (ms) => ms === 5000 && opts.hold ? opts.hold() : Promise.resolve(),
     later: (_ms, fn) => void timers.push(fn),
     log: () => {},
   };
   const loop = createProgramLoop(fx);
-  return { loop, frames, events, asks, reports, timers, onScreen: () => (front === null ? null : frames[front]) };
+  return { loop, frames, events, asks, reports, rendered, timers, onScreen: () => (front === null ? null : frames[front]) };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const never = () => new Promise<never>(() => {});
@@ -171,5 +174,43 @@ describe("the program loop", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(p.loop.shown()?.path).toBe("org/f.html");
     expect(p.onScreen()).toContain("f.html");
+  });
+
+  test("the receipt waits for the transition to uncover the selected view", async () => {
+    let finish!: () => void;
+    const p = page({ hold: () => new Promise<void>((resolve) => (finish = resolve)) });
+    p.loop.request(job("org/a.html", "0", { selection: "first" }));
+    await settle();
+    p.loop.request(job("org/b.html", "0", { selection: "second" }));
+    await settle();
+    expect(p.reports.at(-1)?.path).toBe("org/b.html");
+    expect(p.rendered.map((j) => j.selection)).toEqual(["first"]);
+    finish();
+    await settle();
+    expect(p.rendered.map((j) => j.selection)).toEqual(["first", "second"]);
+  });
+
+  test("only a bridge reply confirms the rendered view, even if the frame loaded and the reply comes late", async () => {
+    let answer: FrameState | null = null;
+    const p = page({ answer: () => answer });
+    const view = job("org/a.html");
+    p.loop.request(view);
+    await settle();
+    expect(p.loop.shown()).toBe(view);
+    expect(p.rendered).toEqual([]);
+    answer = { id: 1, slots: [], version: "v", hold: null };
+    p.timers[0]!();
+    await settle();
+    expect(p.rendered).toEqual([view]);
+  });
+
+  test("a new selection of the same URL gets its own receipt", async () => {
+    const p = page();
+    p.loop.request(job("org/a.html", "0", { selection: "first" }));
+    await settle();
+    p.loop.request(job("org/a.html", "0", { selection: "third" }));
+    await settle();
+    expect(p.rendered.map((j) => j.selection)).toEqual(["first", "third"]);
+    expect(p.events).not.toContain("wipe");
   });
 });

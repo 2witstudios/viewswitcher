@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { fakeObs } from "./fake-obs";
 import { OBSRequestError } from "./obs";
 import { obsReady } from "@viewswitcher/shared";
-import { checkObsSetup, type ObsRequester, programUrl, setupObs } from "./obs-setup";
+import { checkObsSetup, managedProgramUrl, type ObsRequester, programUrl, setupObs } from "./obs-setup";
 
 const names = {
   obsScene: "ViewSwitcher", programSource: "ViewSwitcher Program", groundSource: "ViewSwitcher Ground", sources: ["Camera", "Screen", "iPad"],
@@ -19,11 +19,11 @@ describe("setupObs", () => {
     expect(obsReady(await checkObsSetup(obs, names, PORT))).toBe(false);
     const r = await setupObs(obs, names, PORT);
     expect(order(obs)).toEqual(["ViewSwitcher Ground", "ViewSwitcher Program"]);
-    expect(obs.inputs.get("ViewSwitcher Program")).toMatchObject({ kind: "browser_source", settings: { url: programUrl(PORT), width: 1920, height: 1080 } });
+    expect(obs.inputs.get("ViewSwitcher Program")).toMatchObject({ kind: "browser_source", settings: { url: managedProgramUrl(PORT, names.programSource), width: 1920, height: 1080 } });
     expect(obs.inputs.get("ViewSwitcher Ground")?.kind).toBe("color_source_v3");
     expect(obs.program()).toBe("ViewSwitcher");
     expect(r.missing).toEqual(["Camera", "Screen", "iPad"]);
-    expect(await checkObsSetup(obs, names, PORT)).toEqual({ scene: true, program: true, ground: true, ordered: true, missingDevices: ["Camera", "Screen", "iPad"] });
+    expect(await checkObsSetup(obs, names, PORT)).toEqual({ scene: true, program: true, programManaged: true, ground: true, ordered: true, missingDevices: ["Camera", "Screen", "iPad"] });
   });
 
   test("running again puts the program back on top over devices added since, keeping the ground's color", async () => {
@@ -96,7 +96,7 @@ describe("setupObs", () => {
     expect(obs.program()).toBe("ViewSwitcher");
     expect(obs.requests.filter((q) => q.type === "SetCurrentProgramScene").map((q) => q.data.sceneName)).toEqual(["ViewSwitcher"]);
     const ready = await checkObsSetup(obs, names, PORT);
-    expect(ready).toEqual({ scene: true, program: true, ground: true, ordered: true, missingDevices: ["Camera", "Screen", "iPad"] });
+    expect(ready).toEqual({ scene: true, program: true, programManaged: true, ground: true, ordered: true, missingDevices: ["Camera", "Screen", "iPad"] });
 
     // Without it, setup is still complete: nothing asks for it.
     obs.scenes.delete(names.previewScene);
@@ -120,11 +120,25 @@ describe("setupObs", () => {
     });
     const r = await setupObs(obs, names, PORT);
     expect(order(obs)).toEqual(["ViewSwitcher Ground", "Camera", "ViewSwitcher Program"]);
-    expect(obs.inputs.get("ViewSwitcher Program")!.settings.url).toBe(programUrl(PORT));
+    expect(obs.inputs.get("ViewSwitcher Program")!.settings.url).toBe(managedProgramUrl(PORT, names.programSource));
     expect(obs.inputs.get("ViewSwitcher Ground")!.settings.color).toBe(0xff00ff00);
-    expect(r.log).toContain(`Added browser source "ViewSwitcher Program" → ${programUrl(PORT)} to "ViewSwitcher".`);
+    expect(r.log).toContain(`Added browser source "ViewSwitcher Program" → ${managedProgramUrl(PORT, names.programSource)} to "ViewSwitcher".`);
     expect(r.log).toContain(`Added color source "ViewSwitcher Ground" to "ViewSwitcher".`);
     expect(obsReady(await checkObsSetup(obs, names, PORT))).toBe(true);
+  });
+
+  test("setup keeps a working legacy URL and repairs an input configured for a local file", async () => {
+    const obs = fakeObs();
+    await setupObs(obs, names, PORT);
+    const input = obs.inputs.get(names.programSource)!;
+    input.settings.url = programUrl(PORT);
+    expect(await checkObsSetup(obs, names, PORT)).toMatchObject({ program: true, programManaged: false });
+    await setupObs(obs, names, PORT, { switchProgram: false });
+    expect(input.settings.url).toBe(programUrl(PORT));
+    input.settings.is_local_file = true;
+    expect(await checkObsSetup(obs, names, PORT)).toMatchObject({ program: false });
+    await setupObs(obs, names, PORT);
+    expect(input.settings).toMatchObject({ url: managedProgramUrl(PORT, names.programSource), is_local_file: false });
   });
 
   test("a source added above the program covers every scene: setup is needed again, and puts the program back on top", async () => {

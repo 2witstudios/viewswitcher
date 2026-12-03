@@ -72,6 +72,52 @@ describe("OBSClient requests", () => {
     expect(fake.requests.filter((r) => r.type === "RequestBatch")).toHaveLength(1);
     expect(await c.requestBatch([])).toEqual([]);
   });
+
+  for (const [toggle, event, flag] of [
+    ["ToggleStream", "StreamStateChanged", "streaming"],
+    ["ToggleRecord", "RecordStateChanged", "recording"],
+  ] as const) {
+    test(`${toggle}: a delayed STOPPED from the previous toggle cannot confirm idle for a queued start`, async () => {
+      const { fake, served } = serve();
+      await fake.request(toggle);
+      const request = fake.request;
+      let toggles = 0;
+      const starting = Promise.withResolvers<void>();
+      const startReply = Promise.withResolvers<void>();
+      fake.request = async <T>(type: string, data?: object): Promise<T> => {
+        if (type !== toggle) return request<T>(type, data);
+        if (++toggles === 1) return { outputActive: false } as T; // delay the first stop's event
+        starting.resolve();
+        await startReply.promise;
+        return { outputActive: true } as T;
+      };
+      const { c } = client(served.url);
+      const stopped = { outputActive: false, outputState: "OBS_WEBSOCKET_OUTPUT_STOPPED" };
+      try {
+        await until(() => c.outputsKnown && c.status[flag]);
+        expect(await c.request(toggle)).toEqual({ outputActive: false });
+        const start = c.request(toggle);
+        await starting.promise;
+        served.event(event, stopped);
+        await until(() => !c.status[flag]);
+        expect(c.outputsIdle).toBe(false);
+        startReply.resolve();
+        expect(await start).toEqual({ outputActive: true });
+        expect(c.outputsIdle).toBe(false);
+
+        const before = c.outputRevision;
+        served.event(event, stopped);
+        await until(() => c.outputRevision > before);
+        expect(c.outputsIdle).toBe(false);
+
+        served.event(event, { outputActive: false, outputState: "OBS_WEBSOCKET_OUTPUT_STARTING" });
+        served.event(event, stopped);
+        await until(() => c.outputsIdle);
+      } finally {
+        startReply.resolve();
+      }
+    });
+  }
 });
 
 describe("OBSClient and OBS's password", () => {

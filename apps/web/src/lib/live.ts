@@ -170,9 +170,17 @@ export function nextLive(live: Live, msg: Extract<ServerMessage, { t: "state" | 
   return { ...live, versions, hashes };
 }
 
+let socket: WebSocket | undefined;
+
+export function reportProgramRendered(path: string, selection: string) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: "program:rendered", path, selection }));
+}
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const program = location.pathname === "/program" ? location.search : "";
+  const ws = new WebSocket(`${proto}://${location.host}/ws${program}`);
+  socket = ws;
   ws.onopen = () => {
     clearTimeout(downTimer);
     downTimer = undefined;

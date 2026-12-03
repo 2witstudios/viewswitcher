@@ -138,6 +138,8 @@ OBS scene "ViewSwitcher"
 
 If a view has a camera box whose OBS source doesn't exist, the switcher shows a warning. **If views don't show in OBS** (the program source stays blank, even for a normal web page), turn off OBS → Settings → Advanced → Sources → "Enable Browser Source Hardware Acceleration" and restart OBS. On macOS 26 with OBS 32.1, OBS's embedded browser never starts with it on.
 
+ViewSwitcher shows a view as loaded in OBS once the configured program browser confirms it. If the browser stays unconfirmed after a switch or startup, ViewSwitcher makes one recovery attempt when OBS confirms it is idle. For an older setup, that attempt upgrades the program source from the plain `/program` URL to its source-specific URL, which reloads it. While streaming or recording, use **Refresh OBS program** in the desktop app and confirm that the overlay can briefly go blank.
+
 ### How a view works
 
 A view (a scene file) is a 1920 × 1080 HTML page with a transparent background. Its camera boxes (`data-slot`) are where OBS sources go:

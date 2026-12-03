@@ -12,9 +12,13 @@ final class MenuStatusTests: XCTestCase {
     func testOnAirShortensTheTitle() {
         var s = base
         s.onAir = .init(label: "Teaching with the whiteboard and camera")
+        let selected = MenuStatus(s)
+        XCTAssertFalse(selected.live)
+        XCTAssertEqual(selected.onAir, "Selected: Teaching with the whiteboard and camera")
+        s.program = .init(status: "ready")
         let m = MenuStatus(s)
         XCTAssertTrue(m.live)
-        XCTAssertEqual(m.onAir, "On air: Teaching with the whiteboard and camera")
+        XCTAssertEqual(m.onAir, "Loaded in OBS: Teaching with the whiteboard and camera")
         XCTAssertEqual(m.title, "Teaching with the white…")
     }
 
@@ -55,6 +59,8 @@ final class MenuStatusTests: XCTestCase {
         XCTAssertEqual(state.obs.auth, "wrong")
         XCTAssertEqual(state.obsSetup?.ordered, false)
         XCTAssertEqual(state.onAir?.label, "BRB")
+        XCTAssertNil(state.program)
+        XCTAssertEqual(MenuStatus(state).onAir, "Selected: BRB")
         // And from a server from before these fields: still in order, no auth problem.
         let old = #"{"t":"state","state":{"onAir":null,"obs":{"connected":true,"recording":false,"streaming":false},"obsSetup":{"scene":true,"program":true,"ground":true,"missingDevices":[]}}}"#
         let before = try XCTUnwrap(ServerMessage.state(from: Data(old.utf8)))
@@ -92,9 +98,11 @@ final class MenuStatusTests: XCTestCase {
     }
 
     func testDecodesServerMessages() {
-        let json = #"{"t":"state","state":{"onAir":{"path":"a/b.html","org":"a","label":"BRB"},"obs":{"connected":false,"recording":false,"streaming":false},"obsSetup":null,"usb":{"enabled":false,"attached":false,"connected":false},"warnings":[],"future":1}}"#
+        let json = #"{"t":"state","state":{"onAir":{"path":"a/b.html","org":"a","label":"BRB"},"program":{"selection":"x","status":"stale"},"obs":{"connected":false,"recording":false,"streaming":false},"obsSetup":null,"usb":{"enabled":false,"attached":false,"connected":false},"warnings":[],"future":1}}"#
         let s = ServerMessage.state(from: Data(json.utf8))
         XCTAssertEqual(s?.onAir?.label, "BRB")
+        XCTAssertEqual(s?.program?.status, "stale")
+        XCTAssertFalse(MenuStatus(s).live)
         XCTAssertNil(ServerMessage.state(from: Data(#"{"t":"build","build":"x"}"#.utf8)))
         XCTAssertNil(ServerMessage.state(from: Data("nonsense".utf8)))
     }

@@ -23,10 +23,11 @@ import { LiveStore } from "./live/store";
 import { noteSeen } from "./mcp/http";
 import type { McpDeps } from "./mcp/server";
 import { OBSClient } from "./obs";
-import { checkObsSetup } from "./obs-setup";
+import { checkObsSetup, managedProgramUrl } from "./obs-setup";
 import { sweepStaging } from "./packs";
 import { Pairing, sha3, tokenCookie, tokenFromCookie } from "./pairing";
 import { createPreviewer } from "./preview";
+import { createProgramRecovery, type ProgramRecovery } from "./program-recovery";
 import { viewHashes } from "./scene-edit";
 import { pathScrub } from "./scrub";
 import { followSettings, readSettings, widens } from "./settings";
@@ -94,11 +95,14 @@ const lanOn = () => !!lan?.on;
 
 // ---------------------------------------------------------------- live state
 
+let recovery: ProgramRecovery | undefined;
+
 /** Every client on 127.0.0.1 and, while it's on, the Wi-Fi listener. Safe before either exists. */
 function publish(msg: ServerMessage) {
   const text = JSON.stringify(msg);
   server?.publish("all", text);
   lan?.publish("all", text);
+  if (msg.t === "state") recovery?.observe();
 }
 const log = createLog(config.verbose);
 
@@ -138,7 +142,11 @@ const obs = new OBSClient({
   url: config.obs.url,
   password: config.obs.password,
   log: true,
-  onStatus: (s) => store.update(s.connected ? { obs: s } : { obs: s, obsSetup: null }),
+  onStatus: (s) => {
+    store.update(s.connected ? { obs: s } : { obs: s, obsSetup: null });
+    // A terminal output event can confirm idle without changing the published active flags.
+    recovery?.observe();
+  },
   onIdentified: () => {
     placer.reset();
     recheckSetup();
@@ -146,7 +154,10 @@ const obs = new OBSClient({
   },
   onEvent: (type, data) => {
     placer.onEvent(type);
-    if (SETUP_EVENTS.has(type) || (type === "InputSettingsChanged" && data.inputName === config.obs.programSource)) recheckSetup();
+    if (SETUP_EVENTS.has(type) || (type === "InputSettingsChanged" && data.inputName === config.obs.programSource)) {
+      recovery?.inputChanged();
+      recheckSetup();
+    }
   },
 });
 
@@ -165,15 +176,19 @@ const placer = createPlacer({
 // or move in OBS.
 const SETUP_EVENTS = new Set(["SceneCreated", "SceneRemoved", "SceneNameChanged", "SceneItemCreated", "SceneItemRemoved", "SceneItemListReindexed", "InputNameChanged", "InputRemoved"]);
 let setupTimer: ReturnType<typeof setTimeout> | undefined;
+let setupRevision = 0;
+const port = () => server?.port ?? config.port;
 function recheckSetup() {
+  const revision = ++setupRevision;
   clearTimeout(setupTimer);
   setupTimer = setTimeout(async () => {
-    const next = await checkObsSetup(obs, config.obs, config.port).catch(() => null);
+    const next = await checkObsSetup(obs, config.obs, port()).catch(() => null);
+    if (revision !== setupRevision || !obs.status.connected) return;
     if (JSON.stringify(next) === JSON.stringify(state.obsSetup)) return;
     store.update({ obsSetup: next });
   }, 300);
 }
-obs.start();
+const programRecovery = recovery = createProgramRecovery({ store, obs, inputName: config.obs.programSource, port, recheckSetup });
 
 // ---------------------------------------------------------------- library watcher
 
@@ -307,9 +322,9 @@ const handle = dispatcher({
     starter: config.starter,
     webDist: config.webDist,
     obsNames: config.obs,
-    obsPort: config.port,
     store,
     obs,
+    programRecovery,
     placer,
     acceptSlots,
     publish,
@@ -318,7 +333,7 @@ const handle = dispatcher({
     pairing,
     remote: { status: remoteStatus, setLan },
     isAdmin,
-    port: () => server?.port ?? config.port,
+    port,
     ownStdio,
     extensionVersion,
     mcp: { deps: mcp, allowedOrigins: config.allowedOrigins, onSeen: agentSeen },
@@ -347,18 +362,27 @@ const websocket = {
     ws.send(JSON.stringify({ t: "state", state } satisfies ServerMessage));
     ws.send(JSON.stringify({ t: "build", build } satisfies ServerMessage));
     ws.send(JSON.stringify({ t: "hello", server: serverRun, seq: librarySeq } satisfies ServerMessage));
+    if (ws.data.program === 0) ws.data.program = programRecovery.connected();
   },
-  message() {},
+  message(ws: Socket, data: string | Buffer) {
+    if (!ws.data.program || typeof data !== "string" || data.length > 2048) return;
+    try {
+      const msg = JSON.parse(data);
+      if (msg?.t === "program:rendered") programRecovery.rendered(ws.data.program, msg);
+    } catch {} // an invalid receipt has no effect
+  },
   close(ws: Socket) {
     sockets.delete(ws);
+    if (ws.data.program) programRecovery.disconnected(ws.data.program);
   },
 };
 
 server = Bun.serve({ hostname: config.host, port: config.port, fetch: handle, websocket });
+obs.start();
 if (config.lan) setLan(true);
 
 console.log(`[viewswitcher] http://localhost:${server.port}  library: ${config.library}`);
-console.log(`[viewswitcher] OBS program browser source → http://127.0.0.1:${server.port}/program`);
+console.log(`[viewswitcher] OBS program browser source → ${managedProgramUrl(server.port!, config.obs.programSource)}`);
 
 // Quit (the Mac app sends SIGTERM) or Ctrl-C: write paired phones and tablets first, so nothing changed in the last moment is lost.
 for (const sig of ["SIGTERM", "SIGINT"] as const) {

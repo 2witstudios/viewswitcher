@@ -23,7 +23,7 @@ export type LiveStoreOptions = {
   /** Sends a message to every client (the live socket's hub); called when the state changes. */
   publish: (msg: ServerMessage) => void;
   /** What the rest of the state starts as. */
-  initial: Omit<LiveState, "onAir" | "warnings">;
+  initial: Omit<LiveState, "onAir" | "program" | "warnings">;
   log?: Log;
 };
 
@@ -35,6 +35,7 @@ export class LiveStore {
   private placementWarnings: string[] = [];
   /** The state as last published, serialized. */
   private published = "";
+  private selectedPath: string | null = null;
   private onAirWarnings: string[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   /** Every OBS source a scene has placed in a slot, ever: placement hides these when a scene has no slot for them. */
@@ -60,17 +61,35 @@ export class LiveStore {
       // Gone while the server was off: the same as while it runs (the project's scene, or a warning).
       if (!(await isFile(store.abs(on.path)))) await store.serial(() => store.removed(on));
     }
+    store.trackSelection();
     return store;
   }
 
   /** Publish the state as it is now, if it differs from what was last published. */
   publish() {
+    this.trackSelection();
     // Every client re-reads the state it's sent: a report that changed nothing (OBS repeating its
     // status, a placement with the same warnings, an agent seen again) isn't worth sending.
     const text = JSON.stringify(this.state);
     if (text === this.published) return;
     this.published = text;
     this.opts.publish({ t: "state", state: this.state });
+  }
+
+  private trackSelection() {
+    const on = this.state.onAir;
+    const path = on && !on.missing ? on.path : null;
+    if (path === this.selectedPath) return;
+    this.selectedPath = path;
+    if (path) this.state.program = { selection: crypto.randomUUID(), status: "pending" };
+    else delete this.state.program;
+  }
+
+  setProgramStatus(status: NonNullable<LiveState["program"]>["status"]) {
+    const program = this.state.program;
+    if (!program || program.status === status) return;
+    this.state.program = { ...program, status };
+    this.publish();
   }
 
   /** Change the parts of the state other modules own (OBS, its setup, USB, the agent) and publish. */

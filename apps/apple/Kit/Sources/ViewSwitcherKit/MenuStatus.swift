@@ -1,10 +1,10 @@
 import Foundation
 
-/// What the Mac menu-bar item shows: the on-air scene, OBS and the USB-C link, from the live state.
+/// What the Mac menu-bar item shows: the selected view, OBS and the USB-C link, from the live state.
 public struct MenuStatus: Equatable, Sendable {
-    /// Text beside the icon: the on-air scene, or nothing.
+    /// Text beside the icon: the selected view, or nothing.
     public var title: String
-    /// Red icon: something is on air. Red is only ever for on air.
+    /// Red icon: the OBS program browser confirmed the selected view loaded.
     public var live: Bool
     public var onAir: String
     public var obs: String
@@ -27,6 +27,7 @@ public struct MenuStatus: Equatable, Sendable {
             return
         }
         let label = state.onAir?.label ?? ""
+        let loaded = state.onAir != nil && state.program?.status == "ready"
         let setup = state.obsSetup
         let needsSetup = state.obs.connected && setup != nil && !(setup!.ready)
 
@@ -49,8 +50,8 @@ public struct MenuStatus: Equatable, Sendable {
 
         self.init(
             title: label.isEmpty ? "" : Self.short(label),
-            live: state.onAir != nil,
-            onAir: label.isEmpty ? "Nothing on air" : "On air: \(label)",
+            live: loaded,
+            onAir: label.isEmpty ? "Nothing on air" : "\(loaded ? "Loaded in OBS" : "Selected"): \(label)",
             obs: obs,
             ipad: ipad,
             obsReady: state.obs.connected && setup != nil && !needsSetup

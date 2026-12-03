@@ -37,7 +37,7 @@ export class HttpError extends Error {
 }
 
 /** A live socket's data: the paired phone or tablet it belongs to, and whether it came over the Wi-Fi. */
-export type SocketData = { remote: string | null; lan: boolean };
+export type SocketData = { remote: string | null; lan: boolean; program?: number };
 
 /** What a handler gets. */
 export type Ctx = {

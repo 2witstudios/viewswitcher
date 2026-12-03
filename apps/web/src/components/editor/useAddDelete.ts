@@ -102,7 +102,7 @@ export function useAddDelete(opts: {
     const slots = slotsIn(b);
     const slot = SOURCE_SLOTS[kind] ? freeSlotName(SOURCE_SLOTS[kind]!, slots) : null;
     void structural({ id: root, insert: markupFor(kind, { slots, image, at }) }).then((done) => {
-      if (done && slot && o.current.onAir()) toast(`On air · OBS source "${slot}"`);
+        if (done && slot && o.current.onAir()) toast(`Added a box for OBS source "${slot}"`);
       else if (done && slot && slot !== SOURCE_SLOTS[kind]) toast(`OBS source "${slot}"`);
     });
   };

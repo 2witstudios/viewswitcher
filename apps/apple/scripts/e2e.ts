@@ -187,9 +187,9 @@ try {
   check(!s1.menu.includes("Restart Server"), "menu bar: no Restart Server while a server runs");
   const orgScene = "my-channel/templates/brb.html";
   await fetch(`${BASE}/api/onair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: orgScene, label: "Be right back" }) });
-  check(await until(async () => (await state()).menu.includes("On air: Be right back")), "menu bar: shows what's on air");
+  check(await until(async () => (await state()).menu.includes("Selected: Be right back")), "menu bar: the selection is shown while OBS is offline");
   const s2 = await state();
-  check(s2.statusTitle.includes("Be right back") && s2.statusLive, "menu bar title and red icon: the on-air scene");
+  check(s2.statusTitle.includes("Be right back") && !s2.statusLive, "menu bar: shows the selected title without the confirmed program indicator");
   check(!s2.loginItem, "not opening at login by default");
   await cmd("menu", { item: "Open in Browser" });
   await cmd("menu", { item: "Open Library Folder" });
@@ -439,7 +439,7 @@ try {
     check(await until(async () => /restarted/.test(await evalJs<string>(`return document.getElementById("viewswitcher-shell-notice")?.textContent ?? ""`)), 5000), "the window's banner says it was restarted");
     await shoot("server-restarted");
     check(after.window?.url === page, "the window stays on its page (no reload)");
-    check(await until(async () => (await state()).menu.includes("Nothing on air") || (await state()).menu.some((l) => l.startsWith("On air")), 8000), "the menu follows the new server");
+    check(await until(async () => (await state()).menu.some((l) => l === "Nothing on air" || /^(Selected|Loaded in OBS):/.test(l)), 8000), "the menu follows the new server");
     check(!(await state()).menu.includes("Restart Server"), "…with no Restart Server to click");
   }
 
