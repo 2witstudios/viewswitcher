@@ -13,18 +13,18 @@
     "skill": "bun scripts/skill.ts"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.6",
-    "@fontsource-variable/instrument-sans": "^5.3.0",
-    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@viewswitcher/packs": "workspace:*",
     "@viewswitcher/shared": "workspace:*",
-    "astro": "^7.4.13"
+    "astro": "^7.5.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "cookie": "^2.0.2",
-    "playwright-core": "^1.65.1",
-    "sharp": "^0.35.5",
+    "playwright-core": "^1.66.0",
+    "sharp": "^0.35.6",
     "typescript": "^6"
   }
 }
