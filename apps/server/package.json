@@ -6,7 +6,7 @@
     "dev": "bun --watch src/index.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@viewswitcher/packs": "workspace:*",
     "@viewswitcher/shared": "workspace:*",
     "zod": "^4.6.7"
